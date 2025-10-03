@@ -1,0 +1,17 @@
+{
+  "name": "suika-game-pyodide",
+  "version": "1.0.0",
+  "description": "Suika Game Clone - Pyodide版",
+  "main": "index.html",
+  "scripts": {
+    "dev": "python3 -m http.server 8000",
+    "build": "echo 'No build step required for static site'",
+    "start": "python3 -m http.server 8000"
+  },
+  "keywords": ["game", "suika", "puzzle", "pyodide", "python"],
+  "author": "Your Name",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

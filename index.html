@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suika Game - Pyodide版</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+        }
+        
+        .game-container {
+            border: 3px solid #333;
+            border-radius: 10px;
+            margin: 20px 0;
+            background: #f0f0f0;
+            overflow: hidden;
+        }
+        
+        .controls {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        
+        .controls h3 {
+            margin-top: 0;
+            color: #555;
+        }
+        
+        .control-item {
+            margin: 8px 0;
+            color: #666;
+        }
+        
+        .loading {
+            padding: 20px;
+            color: #666;
+        }
+        
+        .error {
+            color: #e74c3c;
+            background: #fdf2f2;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        
+        #game-canvas {
+            display: block;
+            margin: 0 auto;
+        }
+        
+        .status {
+            background: #e8f4fd;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            color: #0066cc;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🍉 Suika Game - Pyodide版</h1>
+        
+        <div class="game-container">
+            <canvas id="game-canvas" width="800" height="600"></canvas>
+        </div>
+        
+        <div class="controls">
+            <h3>🎮 操作方法</h3>
+            <div class="control-item">←/→ または A/D: ドロッパーを移動</div>
+            <div class="control-item">SPACE または クリック: ボールを落とす</div>
+            <div class="control-item">R: ゲームをリスタート（ゲームオーバー時）</div>
+        </div>
+        
+        <div id="loading" class="loading">
+            🚀 Pyodideを読み込み中...
+        </div>
+        
+        <div id="status" class="status" style="display: none;">
+            <div>スコア: <span id="score">0</span></div>
+            <div>状態: <span id="game-state">読み込み中...</span></div>
+        </div>
+        
+        <div id="error" class="error" style="display: none;">
+            エラーが発生しました。ブラウザを更新して再試行してください。
+        </div>
+    </div>
+
+    <script type="module">
+        import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js";
+        
+        let pyodide;
+        let gameRunning = false;
+        let animationId;
+        
+        // DOM要素
+        const loadingEl = document.getElementById('loading');
+        const statusEl = document.getElementById('status');
+        const errorEl = document.getElementById('error');
+        const scoreEl = document.getElementById('score');
+        const gameStateEl = document.getElementById('game-state');
+        const canvas = document.getElementById('game-canvas');
+        
+        async function initPyodide() {
+            try {
+                loadingEl.textContent = '🐍 Python環境を初期化中...';
+                
+                pyodide = await loadPyodide({
+                    indexURL: "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/"
+                });
+                
+                loadingEl.textContent = '📦 パッケージをインストール中...';
+                
+                // 必要なパッケージをインストール
+                await pyodide.loadPackage(["pygame", "pymunk"]);
+                
+                loadingEl.textContent = '🎮 ゲームコードを読み込み中...';
+                
+                // Pythonゲームコードを読み込み
+                const gameCode = await fetch('./suika_game.py').then(r => r.text());
+                pyodide.runPython(gameCode);
+                
+                loadingEl.textContent = '🎯 ゲームを初期化中...';
+                
+                // ゲームを初期化
+                pyodide.runPython('init_game()');
+                
+                // キャンバスを設定
+                setupCanvas();
+                
+                // ゲームを開始
+                startGame();
+                
+            } catch (error) {
+                console.error('初期化エラー:', error);
+                errorEl.style.display = 'block';
+                loadingEl.style.display = 'none';
+            }
+        }
+        
+        function setupCanvas() {
+            // キャンバスをpygameに渡す
+            pyodide.runPython(`
+import pygame
+pygame.display.set_mode((800, 600), pygame.SHOWN)
+            `);
+        }
+        
+        function startGame() {
+            try {
+                loadingEl.style.display = 'none';
+                statusEl.style.display = 'block';
+                gameRunning = true;
+                
+                // ゲームループを開始
+                gameLoop();
+                
+            } catch (error) {
+                console.error('ゲーム開始エラー:', error);
+                errorEl.style.display = 'block';
+            }
+        }
+        
+        function gameLoop() {
+            if (!gameRunning) return;
+            
+            try {
+                // ゲームを更新
+                pyodide.runPython('update_game(1/60)');
+                
+                // ゲームを描画
+                pyodide.runPython('draw_game()');
+                
+                // UIを更新
+                updateUI();
+                
+                // 次のフレームをスケジュール
+                animationId = requestAnimationFrame(gameLoop);
+                
+            } catch (error) {
+                console.error('ゲームループエラー:', error);
+                errorEl.style.display = 'block';
+                gameRunning = false;
+            }
+        }
+        
+        function updateUI() {
+            try {
+                // スコアを取得
+                const score = pyodide.runPython('get_score()');
+                scoreEl.textContent = score;
+                
+                // ゲーム状態を取得
+                const gameState = pyodide.runPython('get_game_state()');
+                gameStateEl.textContent = gameState;
+                
+            } catch (error) {
+                console.error('UI更新エラー:', error);
+            }
+        }
+        
+        // キーボードイベント
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+            
+            try {
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    pyodide.runPython('spawn_ball()');
+                } else if (e.key === 'r') {
+                    pyodide.runPython('restart_game()');
+                } else if (e.key === 'ArrowLeft' || e.key === 'a') {
+                    pyodide.runPython('move_dropper("left")');
+                } else if (e.key === 'ArrowRight' || e.key === 'd') {
+                    pyodide.runPython('move_dropper("right")');
+                }
+            } catch (error) {
+                console.error('キー入力エラー:', error);
+            }
+        });
+        
+        // マウスイベント
+        canvas.addEventListener('click', (e) => {
+            if (!gameRunning) return;
+            
+            try {
+                pyodide.runPython('spawn_ball()');
+            } catch (error) {
+                console.error('マウスクリックエラー:', error);
+            }
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (!gameRunning) return;
+            
+            try {
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const boxX = 200; // BOX_X = (800 - 400) / 2
+                const boxWidth = 400;
+                
+                if (mouseX >= boxX && mouseX <= boxX + boxWidth) {
+                    // マウス位置に基づいてドロッパーを移動
+                    if (mouseX < boxX + boxWidth / 2) {
+                        pyodide.runPython('move_dropper("left")');
+                    } else {
+                        pyodide.runPython('move_dropper("right")');
+                    }
+                }
+            } catch (error) {
+                console.error('マウス移動エラー:', error);
+            }
+        });
+        
+        // ページ読み込み時に初期化
+        initPyodide();
+    </script>
+</body>
+</html>
